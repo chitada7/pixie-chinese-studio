@@ -130,6 +130,22 @@ const ok = (name, cond, extra = '') => { results.push([cond ? 'PASS' : 'FAIL', n
   await page.click('.wl .wi .body');
   await page.waitForSelector('.fc .big'); ok('검색 결과 → 상세 카드', (await page.$eval('.fc .big', e => e.textContent)) === '比较');
 
+  // old words unchecked -> today's study
+  await page.click('#tabs button[data-tab="dict"]'); await page.waitForSelector('#dq');
+  await page.fill('#dq', ''); await page.waitForTimeout(300);
+  await page.click('[data-act="df"][data-k="src"][data-v="old"]'); await page.waitForTimeout(200);
+  const oldNs = await page.$$eval('.wl .wi [data-act="dot"]', els => els.slice(0, 2).map(e => +e.dataset.n));
+  for (const n of oldNs) { await page.click(`.wl .wi [data-act="dot"][data-n="${n}"]`); await page.waitForTimeout(150); }
+  await page.click('[data-act="df"][data-k="src"][data-v="old"]');
+  await page.click('#tabs button[data-tab="home"]'); await page.waitForSelector('.hero');
+  const oldShown = await page.$$eval('.sec-h h2', hs => hs.map(h => h.textContent).find(t => t.includes('다시 공부할 기존 단어')) || '');
+  ok('기존 단어 체크 해제 → 홈 "다시 공부할 기존 단어"에 나옴', oldShown.includes('2개'), oldShown);
+  ok('오늘 진도에 기존 단어 포함 (/22)', (await page.$eval('.ring .rt', e => e.textContent)).includes('/22'));
+  await page.click(`.wi[data-go="card/${oldNs[0]}/o"]`); await page.waitForSelector('.fc');
+  ok('기존 단어 카드: 다시 공부 목록으로 넘기기', (await page.$eval('#top h1', e => e.textContent)).startsWith('다시 공부 · 1/2'));
+  const poolHas = await page.evaluate(ns => { const p = poolWords('today').map(w => w.n); return ns.every(n => p.includes(n)); }, oldNs);
+  ok('연습 "오늘 단어"에 기존 단어 포함', poolHas);
+  await page.click('#tabs button[data-tab="dict"]'); await page.waitForSelector('#dq');
   // hard tab
   await page.click('#tabs button[data-tab="hard"]');
   await page.waitForSelector('.seg');

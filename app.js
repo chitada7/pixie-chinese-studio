@@ -20,7 +20,7 @@ const diffDays = (a, b) => Math.round((parseD(b) - parseD(a)) / 86400000);
 const fmtMD = s => { const d = parseD(s); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
 
 /* ---------- state ---------- */
-const DEF = () => ({ v: 1, start: today(), p: {}, hard: {}, r: {}, g: {}, gw: {}, ww: {}, qlog: [], set: { rate: 0.85, slow: 0.5, py: true, tone: true, theme: 'auto', mean: 'show' }, lastBackup: null, created: Date.now() });
+const DEF = () => ({ v: 1, start: today(), p: {}, hard: {}, r: {}, g: {}, gw: {}, ww: {}, qlog: [], set: { rate: 0.85, slow: 0.5, py: true, tone: true, theme: 'auto', mean: 'show', oldPer: 10 }, lastBackup: null, created: Date.now() });
 let S;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)) || DEF(); } catch (e) { S = DEF(); }
@@ -78,6 +78,19 @@ function reviewDue() {
 function learnedPool() {
   const cd = curDay();
   return W.filter(w => w.s === 'old' || w.d <= cd || isDone(w));
+}
+// 기존 단어장에서 체크를 푼(미완료) 단어 → 하루 S.set.oldPer개씩 오늘의 학습에 포함
+function oldTodo() { return OLD.filter(w => !isDone(w)); }
+function oldBatch() {
+  const t = today(), lim = +S.set.oldPer || 0;
+  if (!S.ob || S.ob.d !== t) S.ob = { d: t, ns: [] };
+  // 오늘 목록은 고정(체크해도 사라지지 않음). 자리가 남으면 새로 체크 푼 단어로 채움
+  S.ob.ns = S.ob.ns.filter(n => BYN.has(n));
+  if (S.ob.ns.length < lim) {
+    for (const w of oldTodo()) { if (S.ob.ns.length >= lim) break; if (!S.ob.ns.includes(w.n)) S.ob.ns.push(w.n); }
+    save();
+  }
+  return S.ob.ns.map(n => BYN.get(n)).filter(w => w.s === 'old');
 }
 let lastDay = today();
 function rerenderIfDayChanged() { if (today() !== lastDay) { lastDay = today(); route(); } }
@@ -281,7 +294,10 @@ function vHome() {
   const dd = diffDays(today(), EXAM);
   const cd = curDay();
   const tw = dayWords(cd);
-  const tdone = tw.filter(isDone).length;
+  const ob = oldBatch();
+  const tAll = tw.concat(ob);
+  const tdone = tAll.filter(isDone).length;
+  const oleft = oldTodo().length;
   const nd = newDone();
   const hard = hardList().length;
   const overdue = NEW.filter(w => w.d < cd && !isDone(w)).length;
@@ -297,26 +313,33 @@ function vHome() {
         <div class="dday">${ddTxt}</div>
         <div class="sub">학습 ${cd}일차 / ${MAXDAY}일 · ${fmtMD(finish)} 새 단어 완주 예정</div>
       </div>
-      <div class="ring">${ring(tw.length ? tdone / tw.length : 0)}<div class="rt"><div>${tdone}/${tw.length}<small>오늘 진도</small></div></div></div>
+      <div class="ring">${ring(tAll.length ? tdone / tAll.length : 0)}<div class="rt"><div>${tdone}/${tAll.length}<small>오늘 진도</small></div></div></div>
     </div>
   </div>
   <div class="stats">
     <div class="stat mint"><b>${nd}</b><span>새 단어 완료<br><small class="muted">/ ${NEW.length}</small></span></div>
-    <div class="stat pri"><b>${OLD.length + nd}</b><span>전체 학습 단어<br><small class="muted">/ ${W.length}</small></span></div>
+    <div class="stat pri"><b>${OLD.length - oleft + nd}</b><span>전체 학습 단어<br><small class="muted">/ ${W.length}</small></span></div>
     <div class="stat gold"><b>${hard}</b><span>어려운 단어<br><small class="muted">⭐ 표시</small></span></div>
   </div>
   ${needBackup ? `<button class="banner gold" data-go="settings" style="width:100%;text-align:left"><span>💾</span><span>일주일 넘게 백업을 안 했어요. <b>기록 내보내기</b>로 저장해 두세요.</span><span class="go">백업 ›</span></button>` : ''}
   ${overdue ? `<button class="banner blue" data-go="today/${NEW.find(w => w.d < cd && !isDone(w)).d}" style="width:100%;text-align:left"><span>📌</span><span>지난 날 못 끝낸 단어가 <b>${overdue}개</b> 있어요.</span><span class="go">이어서 ›</span></button>` : ''}
   ${due ? `<button class="banner mint" data-go="review" style="width:100%;text-align:left"><span>🔁</span><span>오늘 복습할 단어 <b>${due}개</b> (1·3·7일 복습)</span><span class="go">복습 ›</span></button>` : ''}
-  <button class="btn" data-act="start">${tdone === tw.length && tw.length ? '오늘 학습 다시 보기' : tdone ? '오늘 학습 이어하기' : '오늘 학습 시작'} ›</button>
+  <button class="btn" data-act="start">${tdone === tAll.length && tAll.length ? '오늘 학습 다시 보기' : tdone ? '오늘 학습 이어하기' : '오늘 학습 시작'} ›</button>
   <div class="sec-h"><h2>오늘 배울 단어 ${tw.length}개</h2><button class="more" data-go="plan">전체 일정 ›</button></div>
-  <div class="wl">${tw.map(wordRow).join('')}</div>
+  <div class="wl">${tw.map(w => wordRow(w, 'd')).join('')}</div>
+  ${oldSection(ob, oleft)}
   <div class="row2"><button class="btn sec sm" data-go="practice">✏️ 오늘 단어 연습</button><button class="btn sec sm" data-go="grammar">🧩 문법 공부</button></div>
   `);
 }
-function wordRow(w) {
+function oldSection(ob, oleft) {
+  if (!ob.length) return '';
+  return `<div class="sec-h"><h2>다시 공부할 기존 단어 ${ob.length}개</h2><button class="more" data-go="settings">하루 ${S.set.oldPer}개 ›</button></div>
+  <div class="wl">${ob.map(w => wordRow(w, 'o')).join('')}</div>
+  <p class="note">기존 단어장에서 체크를 푼 단어예요. 남은 단어 ${oleft}개 중 하루 ${S.set.oldPer}개씩 나와요. 동그라미에 다시 체크하면 다 외운 걸로 처리돼요.</p>`;
+}
+function wordRow(w, mode) {
   const done = isDone(w);
-  return `<div class="wi" data-go="card/${w.n}">
+  return `<div class="wi" data-go="card/${w.n}${mode ? '/' + mode : ''}">
     <span class="num">${w.n}</span>
     <div class="body"><div><span class="hz">${esc(w.w)}</span>${S.set.py ? `<span class="py">${esc(w.p)}</span>` : ''}${isHard(w) ? ' <span class="st">⭐</span>' : ''}</div>
     <div class="ko">${esc(w.k)}</div></div>
@@ -344,9 +367,10 @@ function vToday(d) {
   </div>
   ${d > cd ? `<div class="banner blue"><span>⏩</span><span>아직 오지 않은 날이에요. 미리 공부해도 괜찮아요.</span></div>` : ''}
   ${d !== cd ? `<button class="btn sec sm" data-go="today/${cd}" style="margin-bottom:12px">오늘(${cd}일차)로 가기</button>` : ''}
-  <div class="wl">${ws.map(wordRow).join('')}</div>
+  <div class="wl">${ws.map(w => wordRow(w, 'd')).join('')}</div>
   <button class="btn" data-go="card/${(ws.find(w => !isDone(w)) || ws[0]).n}/d">카드로 공부하기 ›</button>
-  ${overdue.length && d === cd ? `<div class="sec-h"><h2>밀린 단어 ${overdue.length}개</h2></div><div class="wl">${overdue.slice(0, 40).map(wordRow).join('')}</div>${overdue.length > 40 ? `<p class="note">지난 일차로 이동하면 나머지도 볼 수 있어요.</p>` : ''}` : ''}
+  ${d === cd ? (() => { const ob = oldBatch(); return ob.length ? oldSection(ob, oldTodo().length) + `<button class="btn sec" data-go="card/${(ob.find(w => !isDone(w)) || ob[0]).n}/o">기존 단어 카드로 공부하기 ›</button>` : ''; })() : ''}
+  ${overdue.length && d === cd ? `<div class="sec-h"><h2>밀린 단어 ${overdue.length}개</h2></div><div class="wl">${overdue.slice(0, 40).map(w => wordRow(w)).join('')}</div>${overdue.length > 40 ? `<p class="note">지난 일차로 이동하면 나머지도 볼 수 있어요.</p>` : ''}` : ''}
   <p class="note">새 단어는 1급 → 2급 → 3급 순서로 하루 ${PER_DAY}개씩 나와요. 예문은 기존 단어장 563개와 그날까지 배운 단어로만 만들었어요.</p>
   `);
 }
@@ -357,6 +381,7 @@ function cardList(n, mode) {
   const w = BYN.get(n);
   if (mode === 'd' && w.s === 'new') return dayWords(w.d).map(x => x.n);
   if (mode === 'h') return hardList().map(x => x.n);
+  if (mode === 'o') return oldBatch().map(x => x.n);
   if (mode === 'r') return reviewDue().map(x => x.n);
   if (cardCtx && cardCtx.list.includes(n)) return cardCtx.list;
   if (w.s === 'new') return dayWords(w.d).map(x => x.n);
@@ -371,7 +396,7 @@ function vCard(n, mode) {
   const idx = list.indexOf(n);
   const p = S.p[n] || {};
   const done = isDone(w);
-  const title = w.s === 'new' ? `${w.d}일차 · ${idx + 1}/${list.length}` : `기존 단어 #${w.n}`;
+  const title = w.s === 'new' ? `${w.d}일차 · ${idx + 1}/${list.length}` : mode === 'o' ? `다시 공부 · ${idx + 1}/${list.length}` : `기존 단어 #${w.n}`;
   setTop(title, { back: true });
   const long = [...w.w].length > 3;
   const chips = [...new Set(w.et || [])].map(t => {
@@ -466,7 +491,7 @@ const QTYPES = [
 const POOLS = [['today', '오늘 단어'], ['learned', '배운 단어'], ['hard', '⭐ 어려운'], ['wrong', '틀린 단어'], ['all', '전체']];
 function poolWords(k) {
   const cd = curDay();
-  if (k === 'today') return dayWords(cd);
+  if (k === 'today') return dayWords(cd).concat(oldBatch());
   if (k === 'hard') return hardList();
   if (k === 'wrong') return W.filter(w => S.ww[w.n] > 0);
   if (k === 'all') return W;
@@ -607,7 +632,7 @@ function renderResult() {
   const wr = uniqBy(Q.wrong.filter(Boolean), x => x.n || x.id);
   view(`<div class="card result"><div class="qlab">${esc(Q.title)}</div><div class="score">${Q.c}/${Q.n}</div>
     <div>${pct >= 90 ? '완벽해요! 🎉' : pct >= 70 ? '잘했어요! 👏' : '틀린 문제를 다시 보고 한 번 더 해 봐요 💪'}</div></div>
-    ${wr.length ? `<div class="sec-h"><h2>틀린 문제 ${wr.length}개</h2></div><div class="wl">${Q.kind === 'word' ? wr.map(wordRow).join('') : wr.map(g => `<button class="gi" data-go="g/${g.id}"><span class="gn">${g.id}</span><span class="gt"><b>${esc(g.ko)}</b><span>${esc(g.zh)}</span></span></button>`).join('')}</div>` : ''}
+    ${wr.length ? `<div class="sec-h"><h2>틀린 문제 ${wr.length}개</h2></div><div class="wl">${Q.kind === 'word' ? wr.map(w => wordRow(w)).join('') : wr.map(g => `<button class="gi" data-go="g/${g.id}"><span class="gn">${g.id}</span><span class="gt"><b>${esc(g.ko)}</b><span>${esc(g.zh)}</span></span></button>`).join('')}</div>` : ''}
     <div class="row2"><button class="btn sec" data-go="${Q.back}">목록으로</button><button class="btn" data-act="qagain">한 번 더</button></div>`);
   $('.qbar i') && ($('.qbar i').style.width = '100%');
 }
@@ -651,7 +676,7 @@ function renderDict() {
   const r = dictFilter();
   const box = $('#dres'); if (!box) return;
   box.innerHTML = `<p class="count">${r.length}개 단어${DQ.q ? ` · "${esc(DQ.q)}" 검색 결과` : ''}</p>
-  ${r.length ? `<div class="wl">${r.slice(0, DQ.limit).map(wordRow).join('')}</div>` : `<div class="empty"><div class="e">🔍</div>검색 결과가 없어요</div>`}
+  ${r.length ? `<div class="wl">${r.slice(0, DQ.limit).map(w => wordRow(w)).join('')}</div>` : `<div class="empty"><div class="e">🔍</div>검색 결과가 없어요</div>`}
   ${r.length > DQ.limit ? `<button class="btn sec" data-act="dmore">더 보기 (${r.length - DQ.limit}개 남음)</button>` : ''}`;
 }
 
@@ -866,6 +891,7 @@ function vSettings() {
     ${sw('py', '병음 표시')}
     ${sw('tone', '성조별 색 표시')}
     <div class="set-row"><span>보통 속도</span><select id="rate">${[0.7, 0.8, 0.85, 0.9, 1].map(v => `<option ${S.set.rate == v ? 'selected' : ''} value="${v}">${v}배</option>`).join('')}</select></div>
+    <div class="set-row"><span>기존 단어 다시 공부 (하루)</span><select id="oldper">${[0, 5, 10, 20, 30].map(v => `<option ${S.set.oldPer == v ? 'selected' : ''} value="${v}">${v ? v + '개' : '안 함'}</option>`).join('')}</select></div>
     <div class="set-row"><span>느린 속도</span><select id="slow">${[0.35, 0.45, 0.5, 0.6].map(v => `<option ${S.set.slow == v ? 'selected' : ''} value="${v}">${v}배</option>`).join('')}</select></div>
     <div class="set-row"><span>화면 테마</span><select id="theme">${[['auto', '아이폰 설정 따라감'], ['light', '밝게'], ['dark', '어둡게']].map(([v, l]) => `<option ${S.set.theme === v ? 'selected' : ''} value="${v}">${l}</option>`).join('')}</select></div>
     <div class="set-row"><span>음성 테스트</span><button class="abtn" data-act="ttstest">🔊 你好！</button></div>
@@ -888,6 +914,7 @@ function vSettings() {
   $('#sdate').onchange = e => { if (e.target.value) { S.start = e.target.value; save(); toast('시작일을 바꿨어요'); } };
   $('#rate').onchange = e => { S.set.rate = +e.target.value; save(); };
   $('#slow').onchange = e => { S.set.slow = +e.target.value; save(); };
+  $('#oldper').onchange = e => { S.set.oldPer = +e.target.value; if (S.ob) S.ob.ns = S.ob.ns.slice(0, S.set.oldPer); save(); toast('기존 단어를 하루 ' + (S.set.oldPer || 0) + '개씩 보여 줄게요'); };
   $('#theme').onchange = e => { S.set.theme = e.target.value; save(); applyTheme(); };
   $('#ifile').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(r.result); r.readAsText(f); };
 }
@@ -966,7 +993,7 @@ document.addEventListener('click', e => {
   switch (act) {
     case 'back': if (history.length > 1) history.back(); else nav('home'); break;
     case 'say': { const w = BYN.get(n); sayWord(w, t.dataset.k, !!t.dataset.slow, t); break; }
-    case 'start': { const cd = curDay(); const ws = dayWords(cd); const w = ws.find(x => !isDone(x)) || ws[0]; nav(`card/${w.n}/d`); break; }
+    case 'start': { const cd = curDay(); const ws = dayWords(cd); const ob = oldBatch(); const w = ws.find(x => !isDone(x)); if (w) { nav(`card/${w.n}/d`); break; } const o = ob.find(x => !isDone(x)); nav(o ? `card/${o.n}/o` : `card/${ws[0].n}/d`); break; }
     case 'play': {
       const w = BYN.get(curN); const k = t.dataset.k;
       sayWord(w, k, !!t.dataset.slow, t);
