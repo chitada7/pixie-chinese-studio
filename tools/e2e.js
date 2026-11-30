@@ -36,6 +36,13 @@ const ok = (name, cond, extra = '') => { results.push([cond ? 'PASS' : 'FAIL', n
   await page.waitForTimeout(150); let sp = await page.evaluate(() => window.__spoken.slice(-1)[0]);
   ok('홈: 단어 목록 🔊 듣기 (zh-CN)', sp && sp.lang === 'zh-CN' && /[一-鿿]/.test(sp.text), JSON.stringify(sp));
 
+  // quick done toggle from list
+  const n1st = await page.$eval('.wl .wi [data-act="dot"]', e => +e.dataset.n);
+  await page.click('.wl .wi [data-act="dot"]'); await page.waitForTimeout(250);
+  ok('목록 동그라미: 누르면 바로 학습 완료 + 화면 이동 없음', (await page.evaluate(n => isDone(BYN.get(n)), n1st)) && (await page.evaluate(() => location.hash)) !== '#card/' + n1st && !!(await page.$(`.wl .wi [data-n="${n1st}"] .done-dot.on`)));
+  ok('목록 동그라미: 오늘 진도 숫자 반영', (await page.$eval('.ring .rt', e => e.textContent)).startsWith('1/'));
+  await page.click(`.wl .wi [data-act="dot"][data-n="${n1st}"]`); await page.waitForTimeout(250);
+  ok('목록 동그라미: 다시 누르면 취소', !(await page.evaluate(n => isDone(BYN.get(n)), n1st)));
   // tabs
   for (const [tab, sel] of [['today', '.daybar'], ['practice', '.menu'], ['dict', '#dq'], ['grammar', '.gi'], ['hard', '.seg'], ['home', '.hero']]) {
     await page.click(`#tabs button[data-tab="${tab}"]`);

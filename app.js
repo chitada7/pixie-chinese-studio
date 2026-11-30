@@ -320,7 +320,7 @@ function wordRow(w) {
     <span class="num">${w.n}</span>
     <div class="body"><div><span class="hz">${esc(w.w)}</span>${S.set.py ? `<span class="py">${esc(w.p)}</span>` : ''}${isHard(w) ? ' <span class="st">⭐</span>' : ''}</div>
     <div class="ko">${esc(w.k)}</div></div>
-    <span class="done-dot ${done ? 'on' : ''}">✓</span>
+    <button class="dot-btn" data-act="dot" data-n="${w.n}" aria-label="${done ? '학습 완료 취소' : '학습 완료로 표시'}"><span class="done-dot ${done ? 'on' : ''}">✓</span></button>
     ${spkBtn(w.n)}
   </div>`;
 }
@@ -982,6 +982,16 @@ document.addEventListener('click', e => {
       break;
     }
     case 'myvoice': { if (MIC.url) { const a = new Audio(MIC.url); a.play().catch(() => { }); } break; }
+    case 'dot': {
+      const w = BYN.get(n); const v = !isDone(w);
+      setDone(w, v);
+      const d = t.querySelector('.done-dot'); d.classList.toggle('on', v);
+      t.setAttribute('aria-label', v ? '학습 완료 취소' : '학습 완료로 표시');
+      toast(v ? `✓ ${w.hz} 학습 완료` : `${w.hz} 완료 취소`);
+      const h = location.hash || '#home';
+      if (h === '#home' || h.startsWith('#today')) { const y = window.scrollY; route(); window.scrollTo(0, y); }
+      break;
+    }
     case 'ck': { const p = prog(curN); const k = t.dataset.key; p[k] = p[k] ? 0 : 1; t.classList.toggle('on', !!p[k]); save(); break; }
     case 'done': {
       const w = BYN.get(curN); const v = !isDone(w);

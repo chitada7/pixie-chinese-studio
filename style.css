@@ -258,3 +258,8 @@ table.rep td:last-child{text-align:right;font-weight:800}
 .abtn.mic.rec{background:var(--red);color:#fff;animation:pulse 1s infinite}
 .spres:empty{display:none}
 .spres{margin-top:6px}
+
+.dot-btn{width:44px;height:44px;display:grid;place-items:center;flex:none;margin-right:-4px}
+.dot-btn .done-dot{width:26px;height:26px;font-size:14px;border:2px solid var(--mute);background:transparent}
+.dot-btn .done-dot.on{border-color:var(--mint);background:var(--mint);color:#fff}
+.dot-btn:active .done-dot{transform:scale(.85)}
